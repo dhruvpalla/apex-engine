@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APEX ENGINE — Powered by Stockfish</title>
+<style>
+/* ═══════════════════════════════════════════════════════════
+   RESET & VARIABLES
+═══════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #05050d;
+  --bg2:     #0a0a16;
+  --gold:    #e8c547;
+  --gold2:   #ffd700;
+  --gdim:    rgba(232,197,71,0.12);
+  --text:    #c8c8c8;
+  --muted:   #4a4a5a;
+  --panel:   #0c0c1c;
+  --border:  #181828;
+  --danger:  #ff4444;
+  --green:   #44dd77;
+  --piece-sz: 58px;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   INTRO SCREEN
+═══════════════════════════════════════════════════════════ */
+#intro {
+  position: fixed; inset: 0; z-index: 999;
+  background: #000;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 1.2s cubic-bezier(.4,0,.2,1);
+}
+#intro.fade { opacity: 0; pointer-events: none; }
+
+#intro::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 65% 55% at 50% 50%,
+    rgba(232,197,71,0.06) 0%, transparent 70%);
+  animation: pulse 4s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:.6} 50%{opacity:1} }
+
+/* Floating particles */
+.ptcl {
+  position: absolute; opacity: 0; pointer-events: none;
+  animation: floatUp linear infinite;
+  color: var(--gold);
+}
+@keyframes floatUp {
+  0%   { opacity:0; transform:translateY(110vh) rotate(0deg) scale(.5); }
+  6%   { opacity:.4; }
+  94%  { opacity:.2; }
+  100% { opacity:0; transform:translateY(-18vh) rotate(540deg) scale(1.1); }
+}
+
+.ic { position:relative; z-index:10; text-align:center; display:flex; flex-direction:column; align-items:center; }
+
+.ic-king {
+  font-size: 110px; line-height: 1; display: block; opacity: 0;
+  animation: kingBurst 1.4s cubic-bezier(.34,1.56,.64,1) .15s forwards;
+}
+@keyframes kingBurst {
+  0%  { opacity:0; transform:scale(.2) rotate(-15deg); filter:drop-shadow(0 0 0 var(--gold)); }
+  55% { opacity:1; transform:scale(1.18) rotate(3deg); filter:drop-shadow(0 0 55px var(--gold)) drop-shadow(0 0 110px rgba(255,215,0,.4)); }
+  100%{ opacity:1; transform:scale(1) rotate(0deg); filter:drop-shadow(0 0 22px var(--gold)) drop-shadow(0 0 55px rgba(255,215,0,.25)); }
+}
+
+.ic-title {
+  font-size: 70px; font-weight: 900; letter-spacing: 16px; text-transform: uppercase; margin-top: 8px;
+  background: linear-gradient(135deg, #8a6a00 0%, #c9a227 18%, #ffd700 35%, #fff7cc 50%, #ffd700 65%, #c9a227 82%, #8a6a00 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  opacity:0; animation: up .9s ease 1.1s forwards;
+}
+.ic-badge {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  background: rgba(232,197,71,0.08); border: 1px solid rgba(232,197,71,0.2);
+  border-radius: 20px; padding: 5px 16px;
+  font-size: 11px; letter-spacing: 4px; text-transform: uppercase; color: var(--gold);
+  opacity:0; animation: up .8s ease 1.7s forwards;
+}
+.ic-sub { font-size: 11px; letter-spacing: 8px; text-transform: uppercase; color: var(--muted); margin-top: 6px; opacity:0; animation: up .7s ease 2.1s forwards; }
+
+@keyframes up { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:translateY(0)} }
+
+.ic-line { width:0; height:1px; background:linear-gradient(90deg,transparent,var(--gold),transparent); opacity:.45; margin-top:28px; animation:growLine .9s ease 2.4s forwards; }
+@keyframes growLine { to{ width:380px; } }
+
+.ic-stats { display:flex; gap:24px; margin-top:26px; opacity:0; animation:up .7s ease 2.6s forwards; }
+.istat {
+  text-align:center; min-width:128px; padding:14px 18px;
+  border:1px solid rgba(232,197,71,.22); border-radius:12px;
+  background:radial-gradient(ellipse at top,rgba(232,197,71,.07) 0%,transparent 70%);
+}
+.istat-val { font-size:34px; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; line-height:1; }
+.istat-lbl { font-size:10px; letter-spacing:3px; text-transform:uppercase; color:var(--muted); margin-top:5px; }
+
+.ic-bar-wrap { margin-top:32px; opacity:0; animation:up .5s ease 3.1s forwards; }
+.ic-bar { width:340px; height:3px; background:rgba(255,255,255,.05); border-radius:3px; overflow:hidden; }
+.ic-bar-fill { height:100%; width:0%; background:linear-gradient(90deg,#b8860b,var(--gold2),#b8860b); animation:loadBar 2.8s cubic-bezier(.3,0,.1,1) 3.4s forwards; box-shadow:0 0 14px var(--gold); border-radius:3px; }
+@keyframes loadBar { to{ width:100%; } }
+.ic-load-txt { font-size:10px; letter-spacing:4px; text-transform:uppercase; color:#2e2e40; margin-top:10px; text-align:center; opacity:0; animation:up .5s ease 3.6s forwards; }
+
+.ic-skip { position:absolute; bottom:24px; right:30px; background:none; border:none; cursor:pointer; font-size:11px; letter-spacing:3px; text-transform:uppercase; color:#252535; transition:color .3s; opacity:0; animation:up .5s ease 2.2s forwards; }
+.ic-skip:hover { color:var(--gold); }
+
+
+/* ═══════════════════════════════════════════════════════════
+   GAME SCREEN
+═══════════════════════════════════════════════════════════ */
+#game { display:flex; align-items:center; justify-content:center; height:100vh; gap:14px; padding:14px; opacity:0; transition:opacity 1s ease; }
+#game.hidden { display:none; }
+#game.show   { opacity:1; }
+
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; width:218px; flex-shrink:0; display:flex; flex-direction:column; gap:13px; }
+.ptitle { font-size:9px; letter-spacing:3.5px; text-transform:uppercase; color:var(--gold); padding-bottom:10px; border-bottom:1px solid var(--border); }
+
+/* Stockfish badge in panel */
+.sf-badge { display:flex; align-items:center; gap:6px; padding:7px 10px; background:rgba(232,197,71,.06); border:1px solid rgba(232,197,71,.2); border-radius:8px; }
+.sf-dot { width:7px; height:7px; border-radius:50%; background:#555; flex-shrink:0; transition:background .4s; }
+.sf-dot.ready { background:var(--green); box-shadow:0 0 6px var(--green); animation:sfPulse 2s ease infinite; }
+.sf-dot.thinking { background:var(--gold); box-shadow:0 0 6px var(--gold); animation:sfPulse .7s ease infinite; }
+@keyframes sfPulse { 0%,100%{opacity:.5} 50%{opacity:1} }
+.sf-label { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+.sf-status { font-size:11px; color:var(--text); font-weight:600; margin-left:auto; }
+
+/* Depth ring */
+.dring-box { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.dring { position:relative; width:90px; height:90px; }
+.dring svg { transform:rotate(-90deg); }
+.dring-ctr { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.dring-num { font-size:28px; font-weight:800; color:var(--gold); line-height:1; }
+.dring-lbl { font-size:9px; letter-spacing:2px; color:var(--muted); text-transform:uppercase; }
+
+/* Stat rows */
+.erow { display:flex; justify-content:space-between; font-size:12px; align-items:baseline; }
+.ek   { color:var(--muted); }
+.ev   { color:var(--gold); font-weight:600; font-variant-numeric:tabular-nums; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ev.positive { color:var(--green); }
+.ev.negative { color:var(--danger); }
+.ev.mate     { color:#ff8c00; }
+
+/* PV line box */
+.pv-box {
+  background:rgba(255,255,255,.03); border:1px solid var(--border);
+  border-radius:6px; padding:7px 8px;
+  font-size:11px; color:var(--muted); line-height:1.55;
+  min-height:36px; word-break:break-all;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.5px;
+}
+.pv-box span { color:var(--text); }
+
+/* Thinking dots */
+.thinking { display:none; align-items:center; gap:8px; font-size:11px; color:var(--gold); }
+.thinking.on { display:flex; }
+.thinker { display:flex; gap:4px; }
+.thinker span { width:5px; height:5px; border-radius:50%; background:var(--gold); animation:blink 1s ease infinite; }
+.thinker span:nth-child(2) { animation-delay:.18s; }
+.thinker span:nth-child(3) { animation-delay:.36s; }
+@keyframes blink { 0%,100%{opacity:.2;transform:scale(.7)} 50%{opacity:1;transform:scale(1.25)} }
+
+/* Captures */
+.cap-lbl { font-size:9px; letter-spacing:2px; color:#2a2a3a; text-transform:uppercase; margin-bottom:2px; }
+.cap-row { font-size:16px; min-height:22px; line-height:1.3; }
+
+/* Move history */
+.move-list { overflow-y:auto; max-height:160px; font-size:12px; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+.move-list::-webkit-scrollbar { width:3px; }
+.move-list::-webkit-scrollbar-thumb { background:var(--border); }
+.mrow { display:grid; grid-template-columns:24px 1fr 1fr; gap:2px; padding:3px 1px; border-bottom:1px solid rgba(255,255,255,.03); align-items:center; }
+.mnum { color:#333; font-size:11px; padding-top:1px; }
+.mwhite,.mblack { padding:2px 4px; border-radius:3px; cursor:pointer; transition:background .15s; display:flex; align-items:center; gap:2px; min-width:0; }
+.mwhite:hover,.mblack:hover { background:rgba(255,255,255,.05); }
+.mwhite.last,.mblack.last { color:var(--gold); }
+
+/* Controls */
+.ctrl-btn { width:100%; padding:8px 10px; text-align:center; background:transparent; color:var(--text); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:11px; letter-spacing:1.5px; transition:all .2s; }
+.ctrl-btn:hover { border-color:var(--gold); color:var(--gold); background:var(--gdim); }
+.ctrl-btn.primary { border-color:var(--gold); color:var(--gold); }
+.ctrl-select { width:100%; padding:8px 10px; text-align:center; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:11px; letter-spacing:1px; outline:none; appearance:none; transition:border-color .2s; }
+.ctrl-select:hover,.ctrl-select:focus { border-color:var(--gold); }
+.ctrl-select option { background:#111; }
+.open-name { font-size:12px; color:var(--muted); line-height:1.5; }
+
+/* ═══════════════════════════════════════════════════════════
+   BOARD AREA
+═══════════════════════════════════════════════════════════ */
+.board-area { display:flex; flex-direction:column; align-items:center; gap:5px; }
+
+.status { font-size:11px; letter-spacing:3.5px; text-transform:uppercase; color:var(--muted); min-height:20px; text-align:center; transition:color .3s; }
+.status.check { color:var(--danger); }
+.status.over  { color:var(--gold); font-weight:700; }
+
+.board-row { display:flex; align-items:stretch; gap:6px; }
+
+.rank-lbls { display:flex; flex-direction:column; justify-content:space-around; font-size:11px; color:var(--muted); width:14px; text-align:right; padding:1px 0; }
+.file-lbls { display:flex; justify-content:space-around; font-size:11px; color:var(--muted); padding:0 1px; }
+
+#board {
+  display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
+  border-radius:4px; overflow:hidden;
+  border:2px solid rgba(232,197,71,.35);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.7), 0 14px 55px rgba(0,0,0,.9), 0 0 100px rgba(232,197,71,.06);
+  position:relative;
+}
+
+.sq { position:relative; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:filter .1s; }
+.sq.light { background:#f0d9b5; }
+.sq.dark  { background:#b58863; }
+.sq:hover { filter:brightness(1.09); }
+.sq.lm.light { background:#d4e070; }
+.sq.lm.dark  { background:#a0ad32; }
+.sq.sel { background:rgba(30,180,80,.65) !important; filter:none; }
+.sq.leg::after { content:''; position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(20,120,40,.52); pointer-events:none; z-index:3; }
+.sq.leg-cap { background:radial-gradient(circle at center, transparent 59%, rgba(20,120,40,.55) 59%) !important; }
+.sq.chk { background:radial-gradient(circle at center, rgba(255,30,30,.85) 25%, rgba(180,0,0,.3) 65%, transparent 100%) !important; }
+
+.piece { position:relative; z-index:2; pointer-events:none; line-height:1; font-size:var(--piece-sz); transition:transform .1s; }
+.piece.w { color:#fff; text-shadow:0 0 2px rgba(0,0,0,1), 0 2px 5px rgba(0,0,0,.9), 1px 1px 0 rgba(0,0,0,.8); }
+.piece.b { color:#1a1a1a; text-shadow:0 1px 3px rgba(0,0,0,.7), 0 0 1px rgba(255,255,255,.15); }
+
+@keyframes pieceLand {
+  0%  { transform:scale(1.28) translateY(-4px); }
+  60% { transform:scale(.96) translateY(1px); }
+  100%{ transform:scale(1)   translateY(0); }
+}
+.piece.land { animation:pieceLand .22s ease-out forwards; }
+
+/* Eval bar */
+.eval-bar { width:13px; border-radius:4px; overflow:hidden; background:#0d0d0d; border:1px solid var(--border); position:relative; flex-shrink:0; }
+.eval-fill { position:absolute; bottom:0; left:0; right:0; background:linear-gradient(180deg,#e8e8e8 0%,#c0c0c0 100%); transition:height .65s cubic-bezier(.4,0,.2,1); height:50%; }
+.eval-fill::after { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:rgba(255,255,255,.5); }
+
+/* Game over overlay */
+.go-ovl { position:absolute; inset:0; z-index:50; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity .5s; border-radius:2px; backdrop-filter:blur(4px); }
+.go-ovl.show { opacity:1; pointer-events:all; }
+.go-box { text-align:center; }
+.go-title { font-size:54px; font-weight:900; color:var(--gold); text-shadow:0 0 50px var(--gold), 0 0 100px rgba(255,215,0,.3); }
+.go-sub   { color:var(--muted); margin-top:8px; font-size:13px; letter-spacing:2px; }
+.go-btn   { margin-top:24px; padding:12px 36px; background:transparent; border:1px solid var(--gold); color:var(--gold); border-radius:8px; cursor:pointer; font-size:12px; letter-spacing:3px; text-transform:uppercase; transition:all .2s; }
+.go-btn:hover { background:var(--gdim); }
+
+/* Loading overlay over board (for SF init) */
+.sf-loading {
+  position:absolute; inset:0; z-index:30;
+  background:rgba(0,0,0,.7);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:16px; border-radius:2px;
+  opacity:1; transition:opacity .5s;
+}
+.sf-loading.done { opacity:0; pointer-events:none; }
+.sf-spinner {
+  width:52px; height:52px; border-radius:50%;
+  border:3px solid rgba(232,197,71,.15);
+  border-top-color:var(--gold);
+  animation:spin 1s linear infinite;
+}
+@keyframes spin { to{ transform:rotate(360deg); } }
+.sf-loading-txt { font-size:12px; letter-spacing:4px; text-transform:uppercase; color:var(--gold); }
+.sf-loading-sub { font-size:10px; letter-spacing:2px; color:var(--muted); }
+
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+@media (max-width:980px) { #lpanel{ display:none; } }
+@media (max-width:720px) { #rpanel{ display:none; } }
+
+/* Move quality badges */
+.mbadge { display:inline-block; font-size:8.5px; font-weight:800; padding:1px 3px; border-radius:3px; margin-left:3px; vertical-align:middle; letter-spacing:0; line-height:1.4; flex-shrink:0; }
+.mbadge.best       { background:rgba(50,210,100,.15); color:#3dc87a; border:1px solid rgba(50,210,100,.3); }
+.mbadge.inaccuracy { background:rgba(255,200,50,.15); color:#f5c842; border:1px solid rgba(255,200,50,.3); }
+.mbadge.mistake    { background:rgba(255,130,30,.15); color:#ff8820; border:1px solid rgba(255,130,30,.3); }
+.mbadge.blunder    { background:rgba(220,50,50,.18);  color:#ff4444; border:1px solid rgba(220,50,50,.3); }
+.mbadge.book       { background:rgba(80,160,255,.15); color:#5ab4ff; border:1px solid rgba(80,160,255,.3); }
+.mbadge.tb         { background:rgba(180,80,255,.15); color:#c47dff; border:1px solid rgba(180,80,255,.3); }
+
+/* Eval graph */
+.eval-graph-section { margin-top:6px; }
+.eval-graph-lbl { font-size:9px; letter-spacing:3px; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+#eval-graph { width:100%; display:block; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════ INTRO ══ -->
+<div id="intro">
+  <div id="ptcls"></div>
+  <div class="ic">
+    <span class="ic-king">♔</span>
+    <h1 class="ic-title">APEX ENGINE</h1>
+    <div class="ic-badge">
+      <span>⚡</span><span>Powered by Stockfish</span>
+    </div>
+    <p class="ic-sub">The strongest chess engine, in your browser</p>
+    <div class="ic-line"></div>
+    <div class="ic-stats">
+      <div class="istat"><div class="istat-val" id="ic-d">0</div><div class="istat-lbl">Max Depth</div></div>
+      <div class="istat"><div class="istat-val" id="ic-n">0</div><div class="istat-lbl">Nodes / sec</div></div>
+      <div class="istat"><div class="istat-val" id="ic-e">0</div><div class="istat-lbl">Elo Rating</div></div>
+    </div>
+    <div class="ic-bar-wrap">
+      <div class="ic-bar"><div class="ic-bar-fill"></div></div>
+      <div class="ic-load-txt">Loading Stockfish engine…</div>
+    </div>
+  </div>
+  <button class="ic-skip" onclick="skipIntro()">Skip ›</button>
+</div>
+
+
+<!-- ═══════════════════════════════════════════ GAME ═══ -->
+<div id="game" class="hidden">
+
+  <!-- LEFT PANEL -->
+  <div class="panel" id="lpanel">
+    <div class="ptitle">Engine Status</div>
+
+    <div class="sf-badge">
+      <div class="sf-dot" id="sfdot"></div>
+      <span class="sf-label">Stockfish</span>
+      <span class="sf-status" id="sfstatus">Loading…</span>
+    </div>
+
+    <div class="dring-box">
+      <div class="dring">
+        <svg width="90" height="90" viewBox="0 0 90 90">
+          <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="7"/>
+          <circle cx="45" cy="45" r="38" fill="none" stroke="var(--gold)" stroke-width="7"
+            stroke-dasharray="238.8" stroke-dashoffset="238.8" stroke-linecap="round" id="darc"
+            style="transition:stroke-dashoffset .55s ease"/>
+        </svg>
+        <div class="dring-ctr">
+          <span class="dring-num" id="e-depth">—</span>
+          <span class="dring-lbl">depth</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="erow"><span class="ek">Sel.Depth</span><span class="ev" id="e-sdepth">—</span></div>
+      <div class="erow"><span class="ek">Nodes</span><span class="ev" id="e-nodes">—</span></div>
+      <div class="erow"><span class="ek">Speed</span><span class="ev" id="e-nps">—</span></div>
+      <div class="erow"><span class="ek">Time</span><span class="ev" id="e-time">—</span></div>
+      <div class="erow"><span class="ek">Eval</span><span class="ev" id="e-eval">—</span></div>
+      <div class="erow"><span class="ek">Hash</span><span class="ev" id="e-hash">—</span></div>
+    </div>
+
+    <div>
+      <div style="font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Best Line</div>
+      <div class="pv-box" id="e-pv">Waiting for engine…</div>
+    </div>
+
+    <div class="thinking" id="thinker">
+      <div class="thinker"><span></span><span></span><span></span></div>
+      <span>Calculating</span>
+    </div>
+
+    <div>
+      <div class="cap-lbl">White Captures</div>
+      <div class="cap-row" id="cap-w"></div>
+      <div class="cap-lbl" style="margin-top:8px">Black Captures</div>
+      <div class="cap-row" id="cap-b"></div>
+    </div>
+  </div>
+
+  <!-- BOARD -->
+  <div class="board-area">
+    <div class="status" id="statusbar">White to move</div>
+    <div class="board-row">
+      <div class="rank-lbls" id="rlbls"></div>
+      <div style="position:relative">
+        <div id="board"></div>
+
+        <!-- Stockfish loading overlay -->
+        <div class="sf-loading" id="sf-loading">
+          <div class="sf-spinner"></div>
+          <div class="sf-loading-txt" id="sf-loading-txt">Loading Stockfish</div>
+          <div class="sf-loading-sub">The real engine. One moment…</div>
+        </div>
+
+        <!-- Game over overlay -->
+        <div class="go-ovl" id="go-ovl">
+          <div class="go-box">
+            <div class="go-title" id="go-title">—</div>
+            <div class="go-sub"   id="go-sub">—</div>
+            <button class="go-btn" onclick="newGame()">Play Again</button>
+          </div>
+        </div>
+      </div>
+      <div class="eval-bar" id="evalbar"><div class="eval-fill" id="evalfill"></div></div>
+    </div>
+    <div class="file-lbls" id="flbls"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="panel" id="rpanel">
+    <div class="ptitle">Move History</div>
+    <div class="move-list" id="mvlist"></div>
+
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px">
+      <div class="ptitle">Controls</div>
+      <button class="ctrl-btn primary" onclick="newGame()">⊕ New Game</button>
+      <button class="ctrl-btn" onclick="undoMove()">↩ Undo</button>
+      <button class="ctrl-btn" onclick="flipBoard()">⇅ Flip Board</button>
+      <select class="ctrl-select" id="colorsel" onchange="changeColor(this.value)">
+        <option value="w">Play as White</option>
+        <option value="b">Play as Black</option>
+      </select>
+      <select class="ctrl-select" id="levelsel" onchange="changeLevel(this.value)">
+        <option value="beginner">Beginner  (~1100 Elo)</option>
+        <option value="club">Club Player (~1700 Elo)</option>
+        <option value="expert">Expert    (~2300 Elo)</option>
+        <option value="master">Master    (~2900 Elo)</option>
+        <option value="max" selected>Stockfish  (Max)</option>
+      </select>
+    </div>
+
+    <div>
+      <div class="ptitle">Opening</div>
+      <div class="open-name" id="openname">Starting Position</div>
+    </div>
+
+    <div class="eval-graph-section">
+      <div class="eval-graph-lbl">Evaluation</div>
+      <svg id="eval-graph" height="58" viewBox="0 0 200 58" preserveAspectRatio="none">
+        <line x1="0" y1="29" x2="200" y2="29" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
+      </svg>
+    </div>
+  </div>
+
+</div><!-- #game -->
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+
+/* ═══════════════════════════════════════════════════════════
+   INTRO  ANIMATION
+═══════════════════════════════════════════════════════════ */
+
+(function spawnParticles() {
+  const c = document.getElementById('ptcls');
+  const SYMS = ['♙','♘','♗','♖','♕','♔','♟','♞','♝','♜','♛','♚'];
+  for (let i = 0; i < 42; i++) {
+    const s = document.createElement('span');
+    s.className = 'ptcl';
+    s.textContent = SYMS[i % SYMS.length];
+    s.style.cssText = `left:${Math.random()*100}vw;font-size:${9+Math.random()*22}px;animation-duration:${7+Math.random()*15}s;animation-delay:${Math.random()*10}s;filter:blur(${Math.random()*2}px)`;
+    c.appendChild(s);
+  }
+})();
+
+function animCount(el, target, dur, fmt) {
+  const t0 = Date.now();
+  const tick = () => {
+    const t = Math.min((Date.now()-t0)/dur, 1);
+    const e = 1 - Math.pow(1-t, 3);
+    el.textContent = fmt(Math.round(e * target));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+setTimeout(() => {
+  animCount(document.getElementById('ic-d'), 35, 1900, n => n);
+  animCount(document.getElementById('ic-n'), 7200000, 2400,
+    n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(0)+'K' : n);
+  animCount(document.getElementById('ic-e'), 3500, 2100, n => n.toLocaleString());
+}, 2700);
+
+let _introDone = false;
+function skipIntro() {
+  if (_introDone) return;
+  _introDone = true;
+  const intro = document.getElementById('intro');
+  intro.style.transition = 'opacity .45s ease';
+  intro.classList.add('fade');
+  const g = document.getElementById('game');
+  g.classList.remove('hidden');
+  setTimeout(() => { g.classList.add('show'); intro.style.display='none'; initGame(); }, 460);
+}
+setTimeout(() => { if (!_introDone) skipIntro(); }, 7500);
+
+
+/* ═══════════════════════════════════════════════════════════
+   STOCKFISH  ENGINE  (UCI  over  Web  Worker)
+═══════════════════════════════════════════════════════════ */
+
+let sfWorker   = null;
+let sfReady    = false;
+let sfPending  = null;   // pending search request while SF initialises
+let sfInfo     = {};     // latest parsed info from SF
+
+// Skill levels → { skill: 0-20, movetime: ms }
+const LEVELS = {
+  beginner: { skill: 3,  movetime: 500  },
+  club:     { skill: 10, movetime: 1200 },
+  expert:   { skill: 17, movetime: 2500 },
+  master:   { skill: 20, movetime: 4000 },
+  max:      { skill: 20, movetime: 8000 }
+};
+let currentLevel = LEVELS.max;
+
+function sfSend(cmd) { if (sfWorker) sfWorker.postMessage(cmd); }
+
+function loadStockfish() {
+  try {
+    sfWorker = new Worker('./stockfish.js');
+    sfWorker.addEventListener('message', onSFMessage);
+    sfWorker.addEventListener('error', e => {
+      console.error('Stockfish worker error:', e);
+      setSFStatus('error', 'Error');
+    });
+    // UCI handshake: send 'uci' first; setoptions + 'isready' sent after 'uciok' is received
+    sfSend('uci');
+  } catch(e) {
+    console.error('Stockfish failed to load:', e);
+    setSFStatus('error', 'Failed');
+  }
+}
+
+function setSFStatus(state, label) {
+  const dot  = document.getElementById('sfdot');
+  const stat = document.getElementById('sfstatus');
+  dot.className  = 'sf-dot' + (state ? ' ' + state : '');
+  stat.textContent = label;
+}
+
+// Parse a single UCI `info` line into our sfInfo object
+function parseInfo(line) {
+  const tok = line.split(' ');
+  const inf = {};
+  for (let i = 0; i < tok.length; i++) {
+    switch (tok[i]) {
+      case 'depth':    inf.depth    = +tok[i+1]; break;
+      case 'seldepth': inf.seldepth = +tok[i+1]; break;
+      case 'nodes':    inf.nodes    = +tok[i+1]; break;
+      case 'nps':      inf.nps      = +tok[i+1]; break;
+      case 'time':     inf.elapsed  = +tok[i+1]; break;
+      case 'hashfull': inf.hashfull = +tok[i+1]; break;
+      case 'score':
+        if (tok[i+1] === 'cp')   { inf.scoreType = 'cp';   inf.score = +tok[i+2]; }
+        if (tok[i+1] === 'mate') { inf.scoreType = 'mate'; inf.score = +tok[i+2]; }
+        break;
+      case 'pv':
+        inf.pv = tok.slice(i+1).join(' ');
+        i = tok.length; // stop
+        break;
+    }
+  }
+  // Only update sfInfo if this info line has real data
+  if (inf.depth) Object.assign(sfInfo, inf);
+  updateStatsUI(sfInfo);
+}
+
+function onSFMessage(e) {
+  const line = typeof e.data === 'string' ? e.data : '';
+  if (!line) return;
+
+  if (line === 'uciok') {
+    // UCI init complete — configure supported options and ask if ready
+    // Note: this asm.js build locks Hash at 16MB and Threads at 1 — don't override those
+    sfSend('setoption name Move Overhead value 50');
+    sfSend(`setoption name Skill Level value ${currentLevel.skill}`);
+    sfSend('isready');
+    return;
+  }
+
+  if (line === 'readyok') {
+    sfReady = true;
+    setSFStatus('ready', 'Ready');
+    document.getElementById('sf-loading').classList.add('done');
+    // Fire any pending search
+    if (sfPending) {
+      doSFSearch(sfPending.fen, sfPending.movetime);
+      sfPending = null;
+    }
+    return;
+  }
+
+  if (line.startsWith('info depth')) {
+    parseInfo(line);
+    return;
+  }
+
+  if (line.startsWith('bestmove')) {
+    const parts = line.split(' ');
+    const uci   = parts[1];
+    setSFStatus('ready', 'Ready');
+
+    // ── Eval history & move quality ──────────────────────────────
+    // At this point chess.turn() === engine's color (before we apply the move)
+    const engColor = chess.turn();
+    if (sfInfo.score != null) {
+      // Convert to white-relative CP (clamp mate scores to ±1500)
+      let evalW;
+      if (sfInfo.scoreType === 'mate') {
+        const wm = engColor === 'w' ? sfInfo.score : -sfInfo.score;
+        evalW = wm > 0 ? 1500 : -1500;
+      } else {
+        evalW = engColor === 'w' ? sfInfo.score : -sfInfo.score;
+      }
+
+      // Extract recommended player move from PV (index 1 = reply to engine's move)
+      if (sfInfo.pv) {
+        const pv = sfInfo.pv.trim().split(' ');
+        playerRecMove = pv.length >= 2 ? pv[1] : null;
+      }
+
+      // Annotate the player's previous move now that we have the post-move eval
+      if (pendingAnnotation) {
+        const { halfMoveIdx, evalBefore, moveColor, isBestMove } = pendingAnnotation;
+        const delta = (evalW - evalBefore) * (moveColor === 'w' ? 1 : -1);
+        const ann = classifyMove(delta, isBestMove);
+        if (ann) moveAnnotations[halfMoveIdx] = ann;
+        pendingAnnotation = null;
+      }
+
+      // Push to eval history for graph
+      evalHistory.push({ evalW });
+      renderEvalGraph();
+      lastKnownEvalW = evalW;
+    }
+    // ─────────────────────────────────────────────────────────────
+
+    if (uci && uci !== '(none)') applyEngineMove(uci);
+    else { thinking = false; document.getElementById('thinker').classList.remove('on'); }
+    return;
+  }
+}
+
+function doSFSearch(fen, movetime) {
+  sfInfo = {};
+  sfSend('ucinewgame');
+  sfSend(`position fen ${fen}`);
+  sfSend(`go movetime ${movetime}`);
+}
+
+function askSF(fen, movetime) {
+  setSFStatus('thinking', 'Thinking');
+  if (!sfReady) { sfPending = { fen, movetime }; return; }
+  doSFSearch(fen, movetime);
+}
+
+function stopSF() { sfSend('stop'); }
+
+function setSkillLevel(skill) {
+  sfSend(`setoption name Skill Level value ${skill}`);
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   STATS  UI
+═══════════════════════════════════════════════════════════ */
+
+function fmtN(n) {
+  if (n == null || n === 0) return '—';
+  if (n >= 1e9) return (n/1e9).toFixed(2)+'B';
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (n >= 1e3) return (n/1e3).toFixed(0)+'K';
+  return ''+n;
+}
+
+function updateStatsUI(d) {
+  const depth = d.depth || 0;
+  document.getElementById('e-depth').textContent  = depth || '—';
+  document.getElementById('e-sdepth').textContent = d.seldepth ? `${d.seldepth}` : '—';
+  document.getElementById('e-nodes').textContent  = fmtN(d.nodes);
+  document.getElementById('e-nps').textContent    = d.nps   ? fmtN(d.nps)+'/s' : '—';
+  document.getElementById('e-time').textContent   = d.elapsed >= 1000 ? (d.elapsed/1000).toFixed(1)+'s' : (d.elapsed||'—')+(d.elapsed?'ms':'');
+  document.getElementById('e-hash').textContent   = d.hashfull != null ? (d.hashfull/10).toFixed(1)+'%' : '—';
+
+  // Eval (Stockfish gives score from the side that just moved → convert to white-centric)
+  const evalEl = document.getElementById('e-eval');
+  if (d.scoreType === 'mate') {
+    const m = d.score;
+    // m > 0: side to move can mate in m; m < 0: side to move gets mated in |m|
+    const wMate = chess.turn() === 'w' ? m : -m;
+    evalEl.textContent = wMate > 0 ? `+M${wMate}` : `-M${Math.abs(wMate)}`;
+    evalEl.className = 'ev mate';
+    updateEvalBar(wMate > 0 ? 20000 : -20000);
+  } else if (d.scoreType === 'cp') {
+    const wcp = chess.turn() === 'w' ? d.score : -d.score;
+    const str = wcp >= 0 ? `+${(wcp/100).toFixed(2)}` : `${(wcp/100).toFixed(2)}`;
+    evalEl.textContent = str;
+    evalEl.className = 'ev ' + (wcp > 20 ? 'positive' : wcp < -20 ? 'negative' : '');
+    updateEvalBar(wcp);
+  }
+
+  // Depth arc (up to depth 30 = full ring)
+  const arc = document.getElementById('darc');
+  const circ = 238.8;
+  arc.style.strokeDashoffset = circ * (1 - Math.min(depth/30, 1));
+
+  // PV line  – convert UCI moves to SAN
+  if (d.pv) {
+    const san = pvToSAN(d.pv, chess.fen());
+    const pvEl = document.getElementById('e-pv');
+    pvEl.innerHTML = san ? `<span>${san}</span>` : '<span style="color:var(--muted)">—</span>';
+  }
+}
+
+function updateEvalBar(cp) {
+  const pct = 50 + Math.tanh(cp / 450) * 50;
+  document.getElementById('evalfill').style.height = pct.toFixed(1) + '%';
+}
+
+// Convert UCI PV ("e2e4 e7e5 g1f3...") to SAN ("e4 e5 Nf3...")
+function pvToSAN(pv, startFen) {
+  try {
+    const g = new Chess(startFen);
+    const moves = pv.trim().split(' ').slice(0, 12); // show up to 12 half-moves
+    const sans = [];
+    for (const uci of moves) {
+      if (uci.length < 4) break;
+      const mv = g.move({ from: uci.slice(0,2), to: uci.slice(2,4), promotion: uci[4] || undefined });
+      if (!mv) break;
+      sans.push(mv.san);
+    }
+    return sans.join(' ');
+  } catch(e) { return ''; }
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   GAME  STATE
+═══════════════════════════════════════════════════════════ */
+
+let chess       = new Chess();
+let selSq       = null;
+let legalDest   = {};
+let flipped     = false;
+let playerColor = 'w';
+let thinking    = false;
+let lastMove    = null;
+let caps        = { w:[], b:[] };
+
+// Move quality & eval tracking
+let evalHistory      = [];    // [{evalW:number}] white-relative cp after each engine response
+let moveAnnotations  = {};    // { halfMoveIdx: {cls, label} }
+let lastKnownEvalW   = 0;     // last white-relative cp from SF
+let pendingAnnotation= null;  // {halfMoveIdx, evalBefore, moveColor} set when player moves
+let playerRecMove    = null;  // recommended player move from PV 2nd move
+
+const SYM = {
+  wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',
+  bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'
+};
+const CAP_SYM = { p:'♟',n:'♞',b:'♝',r:'♜',q:'♛' };
+
+const OPENINGS = {
+  'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1':    "King's Pawn (1.e4)",
+  'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1':    "Queen's Pawn (1.d4)",
+  'rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1':    'English Opening (1.c4)',
+  'rnbqkbnr/pppppppp/8/8/5P2/8/PPPPP1PP/RNBQKBNR b KQkq f3 0 1':    "Bird's Opening (1.f4)",
+  'rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1':     "Réti Opening (1.Nf3)",
+  'rnbqkbnr/pppppppp/8/8/1P6/8/P1PPPPPP/RNBQKBNR b KQkq b3 0 1':    "Larsen's Opening (1.b3)",
+  'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2':  'Open Game (1.e4 e5)',
+  'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2':"King's Knight (2.Nf3)",
+  'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3':'Two Knights',
+  'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3':'Ruy López',
+  'rnbqkb1r/pppp1ppp/5n2/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3':'Italian Game',
+  'rnbqkb1r/pppp1ppp/5n2/4p3/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 1 3': 'Scotch Game',
+  'rnbqkb1r/pppp1ppp/5n2/4p3/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq - 1 3':'King\'s Indian Attack',
+  'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2':  'Sicilian Defense',
+  'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2':'Sicilian (Open)',
+  'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6 0 2':  "Queen's Gambit / Symmetric",
+  'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2':  "Queen's Gambit",
+  'rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2':   'French Defense',
+  'rnbqkbnr/ppp1pppp/3p4/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2':   'Caro-Kann Defense',
+  'rnbqkb1r/ppp1pppp/3p1n2/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 1 3': 'Pirc Defense',
+  'rnbqkbnr/pppppp1p/6p1/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2':   'Modern Defense',
+  'rnbqkbnr/ppp1pppp/3p4/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2':   'Scandinavian Defense',
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   BOARD  RENDERING
+═══════════════════════════════════════════════════════════ */
+
+function calcSz() {
+  const avail = Math.min(
+    window.innerWidth  - ((window.innerWidth>980?218:0) + (window.innerWidth>720?218:0) + 90),
+    window.innerHeight - 80
+  );
+  return Math.max(Math.floor(Math.min(avail, 620) / 8) * 8, 240);
+}
+
+function applySize() {
+  const sz = calcSz();
+  document.getElementById('board').style.cssText    = `width:${sz}px;height:${sz}px`;
+  document.getElementById('evalbar').style.height   = sz+'px';
+  document.getElementById('rlbls').style.height     = sz+'px';
+  document.getElementById('flbls').style.width      = sz+'px';
+  document.documentElement.style.setProperty('--piece-sz', Math.floor(sz/8*.78)+'px');
+}
+window.addEventListener('resize', () => { applySize(); renderBoard(); renderCoords(); });
+
+function findCheckKing() {
+  if (!chess.in_check()) return null;
+  const t = chess.turn(), bd = chess.board();
+  for (let r=0; r<8; r++) for (let f=0; f<8; f++) {
+    const p = bd[r][f];
+    if (p && p.type==='k' && p.color===t) return String.fromCharCode(97+f)+(8-r);
+  }
+  return null;
+}
+
+function renderBoard() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  const chkSq = findCheckKing();
+  for (let dr=7; dr>=0; dr--) {
+    for (let df=0; df<8; df++) {
+      const ar = flipped ? 7-dr : dr;
+      const af = flipped ? 7-df : df;
+      const sq = String.fromCharCode(97+af)+(ar+1);
+      const light = (ar+af)%2===1;
+      const cell = document.createElement('div');
+      cell.className = 'sq '+(light?'light':'dark');
+      cell.dataset.sq = sq;
+      if (lastMove && (sq===lastMove.from||sq===lastMove.to)) cell.classList.add('lm');
+      if (selSq===sq) cell.classList.add('sel');
+      if (sq===chkSq) cell.classList.add('chk');
+      if (legalDest[sq]!==undefined) cell.classList.add(chess.get(sq)?'leg-cap':'leg');
+      const piece = chess.get(sq);
+      if (piece) {
+        const pe = document.createElement('span');
+        pe.className = 'piece '+piece.color;
+        pe.textContent = SYM[piece.color+piece.type]||'?';
+        if (lastMove && sq===lastMove.to) pe.classList.add('land');
+        cell.appendChild(pe);
+      }
+      cell.addEventListener('click', () => onSqClick(sq));
+      el.appendChild(cell);
+    }
+  }
+}
+
+function renderCoords() {
+  const FILES = ['a','b','c','d','e','f','g','h'];
+  const RANKS = ['1','2','3','4','5','6','7','8'];
+  const fl = document.getElementById('flbls'), rl = document.getElementById('rlbls');
+  fl.innerHTML = rl.innerHTML = '';
+  (flipped?[...FILES].reverse():FILES).forEach(f => { const s=document.createElement('span'); s.textContent=f; fl.appendChild(s); });
+  (flipped?RANKS:[...RANKS].reverse()).forEach(r => { const s=document.createElement('span'); s.textContent=r; rl.appendChild(s); });
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   CLICK  HANDLER
+═══════════════════════════════════════════════════════════ */
+
+function onSqClick(sq) {
+  if (thinking || chess.turn()!==playerColor || chess.game_over()) return;
+  if (selSq && legalDest[sq]!==undefined) {
+    const mv = { from: selSq, to: sq };
+    const p  = chess.get(selSq);
+    if (p && p.type==='p') {
+      const dr = parseInt(sq[1]);
+      if ((p.color==='w'&&dr===8)||(p.color==='b'&&dr===1)) mv.promotion='q';
+    }
+    const result = chess.move(mv);
+    if (result) {
+      lastMove = result;
+      if (result.captured) caps[result.color].push(result.captured);
+      // Record state for move quality annotation (resolved after engine responds)
+      pendingAnnotation = {
+        halfMoveIdx: chess.history().length - 1,
+        evalBefore:  lastKnownEvalW,
+        moveColor:   result.color,
+        isBestMove:  playerRecMove && (mv.from + mv.to === playerRecMove.slice(0,4))
+      };
+      selSq = null; legalDest = {};
+      renderBoard(); updateStatus(); renderHistory(); updateOpening();
+      if (!chess.game_over()) setTimeout(engineMove, 60);
+      else                    gameOver();
+      return;
+    }
+  }
+  selSq = null; legalDest = {};
+  const piece = chess.get(sq);
+  if (piece && piece.color===playerColor) {
+    selSq = sq;
+    chess.moves({ square:sq, verbose:true }).forEach(m => { legalDest[m.to] = m; });
+  }
+  renderBoard();
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   ENGINE  MOVE
+═══════════════════════════════════════════════════════════ */
+
+async function engineMove() {
+  if (chess.game_over() || chess.turn()===playerColor || thinking) return;
+  thinking = true;
+  document.getElementById('thinker').classList.add('on');
+  sfInfo = {};
+
+  const fen       = chess.fen();
+  const halfMoves = chess.history().length;
+
+  // 1 ── Syzygy tablebases for endgames (≤ 7 pieces, strong levels)
+  if (countPieces() <= 7 && currentLevel.skill >= 15) {
+    setSFStatus('thinking', 'Tablebase…');
+    const tbMove = await fetchTablebaseMove(fen);
+    if (tbMove && thinking && !chess.game_over() && chess.turn() !== playerColor) {
+      // Clear pending annotation — no SF eval available for quality check
+      pendingAnnotation = null;
+      evalHistory.push({ evalW: lastKnownEvalW });
+      renderEvalGraph();
+      applyEngineMove(tbMove, 'tb');
+      setSFStatus('ready', 'Ready');
+      return;
+    }
+    setSFStatus('thinking', 'Thinking…');
+  }
+
+  // 2 ── Lichess opening book (first 30 half-moves, club level and above)
+  if (halfMoves <= 30 && currentLevel.skill >= 10) {
+    setSFStatus('thinking', 'Book…');
+    const bookMove = await fetchOpeningMove(fen);
+    if (bookMove && thinking && !chess.game_over() && chess.turn() !== playerColor) {
+      // Clear pending annotation — no SF eval for quality check
+      pendingAnnotation = null;
+      evalHistory.push({ evalW: lastKnownEvalW });
+      renderEvalGraph();
+      applyEngineMove(bookMove, 'book');
+      setSFStatus('ready', 'Ready');
+      return;
+    }
+    setSFStatus('thinking', 'Thinking…');
+  }
+
+  // 3 ── Stockfish for everything else
+  if (thinking && !chess.game_over() && chess.turn() !== playerColor) {
+    askSF(fen, currentLevel.movetime);
+  } else {
+    thinking = false;
+    document.getElementById('thinker').classList.remove('on');
+  }
+}
+
+function applyEngineMove(uci, annType) {
+  const from  = uci.slice(0, 2);
+  const to    = uci.slice(2, 4);
+  const promo = uci.length > 4 ? uci[4] : undefined;
+  const mv = chess.move({ from, to, promotion: promo });
+  if (mv) {
+    lastMove = mv;
+    if (mv.captured) caps[mv.color].push(mv.captured);
+    // Annotate engine move if it used book/TB
+    if (annType === 'book') moveAnnotations[chess.history().length - 1] = { cls:'book', label:'📖' };
+    if (annType === 'tb')   moveAnnotations[chess.history().length - 1] = { cls:'tb',   label:'🎯' };
+  }
+  thinking = false;
+  document.getElementById('thinker').classList.remove('on');
+  renderBoard(); updateStatus(); renderHistory(); updateOpening();
+  if (chess.game_over()) gameOver();
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   STATUS  /  HISTORY  /  OPENING
+═══════════════════════════════════════════════════════════ */
+
+function updateStatus() {
+  const bar = document.getElementById('statusbar');
+  bar.className = 'status';
+  if (chess.in_checkmate()) {
+    bar.textContent = (chess.turn()==='w'?'Black':'White') + ' wins by Checkmate';
+    bar.classList.add('over');
+  } else if (chess.in_draw()) {
+    bar.textContent = 'Draw — ' +
+      (chess.in_stalemate()            ? 'Stalemate'
+     : chess.in_threefold_repetition() ? 'Threefold Repetition'
+     : chess.insufficient_material()   ? 'Insufficient Material' : '50-Move Rule');
+    bar.classList.add('over');
+  } else if (chess.in_check()) {
+    bar.textContent = (chess.turn()==='w'?'White':'Black') + ' is in Check!';
+    bar.classList.add('check');
+  } else {
+    bar.textContent = (chess.turn()==='w'?'White':'Black') + ' to move';
+  }
+  const CAP = { p:'♟',n:'♞',b:'♝',r:'♜',q:'♛' };
+  document.getElementById('cap-w').textContent = caps.w.map(p=>CAP[p]||'').join('');
+  document.getElementById('cap-b').textContent = caps.b.map(p=>CAP[p]||'').join('');
+}
+
+function renderHistory() {
+  const hist = chess.history({ verbose: true });
+  const el   = document.getElementById('mvlist');
+  el.innerHTML = '';
+  const last  = hist.length - 1;
+  for (let i = 0; i < hist.length; i+=2) {
+    const row = document.createElement('div'); row.className = 'mrow';
+    const num = document.createElement('span'); num.className='mnum'; num.textContent=(i/2+1)+'.';
+
+    const mw = document.createElement('span'); mw.className='mwhite';
+    const mwTxt = document.createElement('span'); mwTxt.textContent = hist[i]?.san||'';
+    mw.appendChild(mwTxt);
+    const annW = moveAnnotations[i];
+    if (annW) { const b=document.createElement('span'); b.className='mbadge '+annW.cls; b.textContent=annW.label; mw.appendChild(b); }
+    if (i===last) mw.classList.add('last');
+
+    const mb = document.createElement('span'); mb.className='mblack';
+    const mbTxt = document.createElement('span'); mbTxt.textContent = hist[i+1]?.san||'';
+    mb.appendChild(mbTxt);
+    const annB = moveAnnotations[i+1];
+    if (annB) { const b=document.createElement('span'); b.className='mbadge '+annB.cls; b.textContent=annB.label; mb.appendChild(b); }
+    if (i+1===last) mb.classList.add('last');
+
+    row.appendChild(num); row.appendChild(mw); row.appendChild(mb);
+    el.appendChild(row);
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+function updateOpening() {
+  const n = OPENINGS[chess.fen()];
+  if (n) document.getElementById('openname').textContent = n;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MOVE QUALITY  /  EVAL GRAPH  /  OPENING BOOK  /  TABLEBASE
+═══════════════════════════════════════════════════════════ */
+
+function classifyMove(delta, isBestMove) {
+  // delta > 0 = player improved position; delta < 0 = worsened
+  if (delta >= -15) {
+    return isBestMove ? { cls:'best', label:'✓' } : null;
+  }
+  if (delta >= -50)  return { cls:'inaccuracy', label:'!?' };
+  if (delta >= -150) return { cls:'mistake',    label:'?'  };
+  return               { cls:'blunder',         label:'??' };
+}
+
+function countPieces() {
+  let n = 0;
+  const bd = chess.board();
+  for (let r=0; r<8; r++) for (let f=0; f<8; f++) if (bd[r][f]) n++;
+  return n;
+}
+
+async function fetchOpeningMove(fen) {
+  try {
+    const r = await fetch(
+      `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}&topGames=0&recentGames=0`,
+      { headers: { 'Accept': 'application/json' } }
+    );
+    if (!r.ok) return null;
+    const d = await r.json();
+    // Update opening name from API if richer than our lookup table
+    if (d.opening?.name) document.getElementById('openname').textContent = d.opening.name;
+    if (!d.moves || d.moves.length === 0) return null;
+    // Filter to moves with enough game data
+    const moves = d.moves.filter(m => (m.white + m.draws + m.black) >= 5);
+    if (!moves.length) return null;
+    // Rank by score for the side to move, weighted by game count
+    const toMove = chess.turn();
+    const scored = moves.map(m => {
+      const total = m.white + m.draws + m.black;
+      const wins  = toMove === 'w' ? m.white : m.black;
+      return { uci: m.uci, score: (wins + m.draws * 0.5) / total, total };
+    });
+    scored.sort((a,b) => b.score - a.score || b.total - a.total);
+    // Occasionally pick 2nd best for variety (avoids being too predictable)
+    const pick = (scored.length > 1 && Math.random() < 0.15) ? 1 : 0;
+    return scored[pick].uci;
+  } catch(e) { return null; }
+}
+
+async function fetchTablebaseMove(fen) {
+  try {
+    const r = await fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`);
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (!d.moves || d.moves.length === 0) return null;
+    // Moves are already sorted by DTZ (distance to zeroing) — first is optimal
+    return d.moves[0].uci;
+  } catch(e) { return null; }
+}
+
+function renderEvalGraph() {
+  const svg = document.getElementById('eval-graph');
+  if (!svg) return;
+  const W = 200, H = 58, MID = 29, MAX_CP = 700;
+  const clamp = v => Math.max(-MAX_CP, Math.min(MAX_CP, v));
+  const toY   = cp => MID - (clamp(cp) / MAX_CP) * (MID - 2);
+
+  if (evalHistory.length < 2) {
+    svg.innerHTML = `<line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="rgba(255,255,255,.07)" stroke-width="1"/>`;
+    return;
+  }
+
+  const pts = evalHistory.map((e,i) => {
+    const x = (evalHistory.length === 1) ? W/2 : (i / (evalHistory.length - 1)) * W;
+    return [parseFloat(x.toFixed(1)), parseFloat(toY(e.evalW).toFixed(1))];
+  });
+
+  const lineD = pts.map((p,i) => `${i===0?'M':'L'}${p[0]},${p[1]}`).join(' ');
+  const fillD = `${lineD} L${W},${MID} L0,${MID} Z`;
+
+  const last  = evalHistory[evalHistory.length - 1].evalW;
+  const lx    = pts[pts.length-1][0];
+  const ly    = pts[pts.length-1][1];
+  const lineC = last >= 0 ? '#d8d8d8' : '#666';
+
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="gw" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(200,200,200,0.28)"/>
+        <stop offset="100%" stop-color="rgba(200,200,200,0)"/>
+      </linearGradient>
+      <linearGradient id="gb" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0%" stop-color="rgba(90,90,90,0.32)"/>
+        <stop offset="100%" stop-color="rgba(90,90,90,0)"/>
+      </linearGradient>
+      <clipPath id="ca"><rect x="0" y="0"     width="${W}" height="${MID}"/></clipPath>
+      <clipPath id="cb"><rect x="0" y="${MID}" width="${W}" height="${MID}"/></clipPath>
+    </defs>
+    <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
+    <path d="${fillD}" fill="url(#gw)" clip-path="url(#ca)"/>
+    <path d="${fillD}" fill="url(#gb)" clip-path="url(#cb)"/>
+    <path d="${lineD}" fill="none" stroke="${lineC}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${lx}" cy="${ly}" r="2.5" fill="${lineC}"/>
+  `;
+}
+
+function gameOver() {
+  const ov = document.getElementById('go-ovl');
+  if (chess.in_checkmate()) {
+    const w = chess.turn()==='w'?'Black':'White';
+    document.getElementById('go-title').textContent = w + ' Wins!';
+    document.getElementById('go-sub').textContent = w[0].toLowerCase()===playerColor ? '🎉 Incredible!' : 'Stockfish prevails.';
+  } else {
+    document.getElementById('go-title').textContent = 'Draw';
+    document.getElementById('go-sub').textContent =
+      chess.in_stalemate()            ? 'Stalemate'
+    : chess.in_threefold_repetition() ? 'Threefold Repetition'
+    : chess.insufficient_material()   ? 'Insufficient Material' : '50-Move Rule';
+  }
+  setTimeout(() => ov.classList.add('show'), 900);
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   CONTROLS
+═══════════════════════════════════════════════════════════ */
+
+function newGame() {
+  if (thinking) { stopSF(); thinking = false; }
+  chess = new Chess(); selSq=null; legalDest={}; lastMove=null; caps={w:[],b:[]};
+  sfInfo = {};
+  evalHistory      = [];
+  moveAnnotations  = {};
+  lastKnownEvalW   = 0;
+  pendingAnnotation= null;
+  playerRecMove    = null;
+  renderEvalGraph();
+  document.getElementById('go-ovl').classList.remove('show');
+  document.getElementById('openname').textContent = 'Starting Position';
+  document.getElementById('e-pv').innerHTML = '<span style="color:var(--muted)">Waiting…</span>';
+  updateStatsUI({});
+  renderBoard(); updateStatus(); renderHistory(); renderCoords();
+  if (sfReady) sfSend('ucinewgame');
+  if (playerColor!==chess.turn()) setTimeout(engineMove, 400);
+}
+
+function undoMove() {
+  if (thinking) return;
+  chess.undo(); chess.undo();
+  lastMove=null; caps={w:[],b:[]};
+  chess.history({verbose:true}).forEach(m=>{ if(m.captured) caps[m.color].push(m.captured); });
+  selSq=null; legalDest={};
+  pendingAnnotation = null;
+  // Trim eval history and annotations to current position
+  const plyCount = chess.history().length;
+  evalHistory = evalHistory.slice(0, Math.ceil(plyCount / 2));
+  const newAnn = {};
+  for (const k in moveAnnotations) { if (parseInt(k) < plyCount) newAnn[k] = moveAnnotations[k]; }
+  moveAnnotations = newAnn;
+  if (evalHistory.length) lastKnownEvalW = evalHistory[evalHistory.length-1].evalW;
+  renderEvalGraph();
+  renderBoard(); updateStatus(); renderHistory();
+}
+
+function flipBoard() { flipped=!flipped; renderBoard(); renderCoords(); }
+function changeColor(c) { playerColor=c; newGame(); }
+function changeLevel(lv) {
+  currentLevel = LEVELS[lv] || LEVELS.max;
+  setSkillLevel(currentLevel.skill);
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════ */
+
+function initGame() {
+  applySize();
+  renderBoard();
+  updateStatus();
+  renderHistory();
+  renderCoords();
+  loadStockfish();   // ← load real Stockfish
+  if (playerColor!==chess.turn()) {
+    // Wait for Stockfish to be ready, then trigger first engine move
+    const poll = setInterval(() => {
+      if (sfReady) { clearInterval(poll); engineMove(); }
+    }, 100);
+  }
+}
+</script>
+</body>
+</html>
